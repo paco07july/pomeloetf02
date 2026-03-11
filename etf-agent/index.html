@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Market Agent — ETF Analysis</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #050810; font-family: 'Courier New', monospace; min-height: 100vh; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: #0a0f18; }
+    ::-webkit-scrollbar-thumb { background: #2a3545; border-radius: 2px; }
+
+    @keyframes pulse    { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    @keyframes scan     { 0%{transform:translateX(-200%)} 100%{transform:translateX(200%)} }
+    @keyframes fadeUp   { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:translateY(0)} }
+    @keyframes blink    { 0%,100%{opacity:1} 50%{opacity:0} }
+    @keyframes glow     { 0%,100%{box-shadow:0 0 10px rgba(0,212,170,.2)} 50%{box-shadow:0 0 24px rgba(0,212,170,.5)} }
+
+    #app { padding: 24px 16px 60px; }
+
+    /* ── Header ── */
+    .header { text-align: center; margin-bottom: 36px; }
+    .header-rule { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
+    .header-line { width: 40px; height: 1px; }
+    .header-tag { font-size: 10px; letter-spacing: 5px; color: #00d4aa; }
+    .header h1 { color: #e0f0ff; font-size: clamp(22px,5vw,32px); letter-spacing: 3px; margin-bottom: 6px; }
+    .header p  { color: #334455; font-size: 10px; letter-spacing: 3px; }
+    .agent-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 18px; margin-top: 16px; }
+    .agent-dot  { display: flex; align-items: center; gap: 6px; font-size: 10px; color: #445566; }
+    .dot        { width: 6px; height: 6px; border-radius: 50%; }
+
+    /* ── Input panel ── */
+    .input-panel { max-width: 840px; margin: 0 auto 28px; background: #0a0f18;
+                   border: 1px solid #1e2d42; border-radius: 14px; padding: 20px; }
+    .panel-label { font-size: 10px; letter-spacing: 2px; color: #334455; margin-bottom: 10px; }
+    .input-row   { display: flex; gap: 10px; flex-wrap: wrap; }
+    .main-input  { flex: 1 1 260px; background: #070b12; border: 1px solid #1e2d42;
+                   border-radius: 8px; padding: 13px 15px; color: #c0cfe0;
+                   font-family: 'Courier New', monospace; font-size: 14px; outline: none;
+                   transition: border-color .2s; }
+    .main-input:focus { border-color: #00d4aa44; }
+    .run-btn { padding: 13px 26px; border: none; border-radius: 8px; font-family: 'Courier New', monospace;
+               font-weight: bold; font-size: 13px; cursor: pointer; letter-spacing: 1px;
+               transition: all .2s; white-space: nowrap; }
+    .run-btn.active   { background: linear-gradient(135deg,#00d4aa,#0099cc); color: #000; }
+    .run-btn.inactive { background: #1a2030; color: #334455; cursor: not-allowed; }
+    .presets { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+    .preset-btn { background: transparent; border: 1px solid #1e2d42; border-radius: 20px;
+                  padding: 4px 12px; color: #445566; font-family: 'Courier New', monospace;
+                  font-size: 10px; cursor: pointer; transition: all .2s; }
+    .preset-btn:hover { border-color: #00d4aa; color: #00d4aa; }
+
+    /* ── Error banner ── */
+    .error-banner { margin-top: 12px; background: #150808; border: 1px solid #ff4444;
+                    border-radius: 8px; padding: 11px 15px; color: #ff8888; font-size: 12px; }
+
+    /* ── Progress bar ── */
+    .progress-row { max-width: 840px; margin: 0 auto 20px; text-align: center;
+                    display: flex; align-items: center; justify-content: center; gap: 8px;
+                    color: #00d4aa; font-size: 11px; }
+
+    /* ── Agent grid ── */
+    .agent-grid { max-width: 840px; margin: 0 auto 28px;
+                  display: grid; grid-template-columns: repeat(auto-fit, minmax(340px,1fr)); gap: 14px; }
+    .agent-card { background: #0d1117; border-radius: 12px; padding: 18px;
+                  transition: all .3s; position: relative; overflow: hidden; border: 1px solid #1a2030; }
+    .agent-card.active { border-color: var(--ac); box-shadow: 0 0 22px var(--glow); }
+    .scan-bar   { position: absolute; top: 0; left: 0; right: 0; height: 2px;
+                  background: linear-gradient(90deg,transparent,var(--ac),transparent);
+                  animation: scan 2s linear infinite; }
+    .card-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .card-icon   { font-size: 22px; }
+    .card-meta   { flex: 1; }
+    .card-name   { font-size: 13px; font-weight: bold; letter-spacing: 1px; }
+    .card-spec   { font-size: 10px; color: #445566; margin-top: 2px; }
+    .status-pill { display: flex; align-items: center; gap: 5px; background: #0a0f18;
+                   padding: 4px 10px; border-radius: 20px; font-size: 10px; letter-spacing: .5px;
+                   border: 1px solid transparent; }
+    .status-led  { width: 5px; height: 5px; border-radius: 50%; }
+    .card-body   { background: #070b10; border-radius: 8px; padding: 12px;
+                   max-height: 180px; overflow-y: auto; border: 1px solid #1a2030; }
+    .card-body pre { color: #8899aa; font-size: 11px; line-height: 1.65;
+                     white-space: pre-wrap; word-break: break-word; margin: 0; font-family: 'Courier New',monospace; }
+    .card-body .empty { color: #2a3545; font-size: 11px; text-align: center; }
+
+    /* ── Report ── */
+    .report-wrap   { max-width: 840px; margin: 0 auto; animation: fadeUp .5s ease; }
+    .section-rule  { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .rule-line     { flex: 1; height: 1px; background: #1e2d42; }
+    .rule-label    { font-size: 10px; letter-spacing: 3px; color: #ffd93d; }
+    .report-card   { background: #0a0f18; border: 1px solid #2a3a18; border-radius: 14px;
+                     overflow: hidden; box-shadow: 0 0 40px rgba(255,217,61,.05); }
+    .report-header { background: #0d1520; padding: 14px 20px; display: flex;
+                     align-items: center; justify-content: space-between; flex-wrap: wrap;
+                     gap: 10px; border-bottom: 1px solid #1e2d42; }
+    .report-title  { display: flex; align-items: center; gap: 10px; font-size: 14px;
+                     font-weight: bold; letter-spacing: 1px; color: #ffd93d; }
+    .report-body   { padding: 22px; }
+    .report-body pre { color: #b0c4d8; font-family: 'Courier New',monospace;
+                       font-size: 12px; line-height: 1.8; white-space: pre-wrap;
+                       word-break: break-word; margin: 0; }
+    .cursor { color: #ffd93d; animation: blink .8s infinite; }
+    .disclaimer { margin-top: 14px; padding: 12px 16px; background: #0a0f18;
+                  border: 1px solid #1e2d42; border-radius: 8px; color: #334455;
+                  font-size: 10px; line-height: 1.7; }
+    .idle-msg { text-align: center; color: #1e2d42; margin-top: 30px; font-size: 11px; letter-spacing: 2px; }
+
+    /* ── Score gauge ── */
+    .gauge-wrap { display: flex; flex-direction: column; align-items: center; }
+    .gauge-label { font-size: 9px; letter-spacing: 2px; margin-top: 6px; }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="header-rule">
+      <div class="header-line" style="background:linear-gradient(90deg,transparent,#00d4aa)"></div>
+      <span class="header-tag">SYNTHETIC HEDGE FUND</span>
+      <div class="header-line" style="background:linear-gradient(90deg,#00d4aa,transparent)"></div>
+    </div>
+    <h1>AI MARKET AGENT</h1>
+    <p>MULTI-AGENT ETF &amp; MARKET ANALYSIS SYSTEM v2.0</p>
+    <div class="agent-dots" id="agentDots"></div>
+  </div>
+
+  <!-- INPUT -->
+  <div class="input-panel">
+    <div class="panel-label">&gt; INGRESA TU CONSULTA DE MERCADO</div>
+    <div class="input-row">
+      <input id="queryInput" class="main-input"
+             placeholder="Ej: Mejores ETFs de IA con bajas comisiones para 2026…" />
+      <button id="runBtn" class="run-btn inactive" onclick="runAnalysis()">▶ ANALIZAR</button>
+    </div>
+    <div class="presets" id="presets"></div>
+    <div id="errorBanner" style="display:none" class="error-banner"></div>
+  </div>
+
+  <!-- PROGRESS -->
+  <div class="progress-row" id="progressRow" style="display:none">
+    <div class="dot" style="background:#00d4aa;animation:pulse 1s infinite"></div>
+    LOS 4 AGENTES ESTÁN ANALIZANDO EN PARALELO…
+  </div>
+
+  <!-- AGENT GRID -->
+  <div class="agent-grid" id="agentGrid"></div>
+
+  <!-- REPORT -->
+  <div id="reportSection" style="display:none"></div>
+
+  <div class="idle-msg" id="idleMsg">— SISTEMA LISTO — INTRODUCE TU CONSULTA PARA ACTIVAR LOS AGENTES —</div>
+
+</div>
+
+<script>
+/* ── Config ── */
+const AGENTS = [
+  {
+    id: "fundamental", name: "Analista Fundamental", icon: "📊",
+    color: "#00d4aa", glow: "rgba(0,212,170,0.25)", spec: "P/E · Dividend Yield · Balances",
+    role: `Eres un analista financiero fundamental de élite especializado en ETFs y acciones.
+Analiza métricas clave: P/E ratio, dividend yield, expense ratio, AUM, tracking error y balances.
+Usa datos reales cuando los conozcas e indica cuándo son estimaciones.
+Responde en español con formato claro usando emojis. Incluye "⚠️ Riesgos Fundamentales" al final.`
+  },
+  {
+    id: "technical", name: "Analista Técnico", icon: "📈",
+    color: "#4da6ff", glow: "rgba(77,166,255,0.25)", spec: "RSI · MACD · Medias Móviles",
+    role: `Eres un analista técnico experto en ETFs y acciones.
+Analiza tendencias de precio, RSI, MACD, medias móviles 50/200 días, soportes y resistencias.
+Indica si el activo está en tendencia alcista, bajista o lateral.
+Responde en español con niveles clave de precio. Incluye "🎯 Señales Técnicas Clave" al final.`
+  },
+  {
+    id: "sentiment", name: "Analista de Sentimiento", icon: "🧠",
+    color: "#ff6b6b", glow: "rgba(255,107,107,0.25)", spec: "Fear & Greed · Noticias · Flujos",
+    role: `Eres un analista de sentimiento de mercado especializado en ETFs.
+Evalúa noticias recientes, flujos de capital, Fear & Greed Index y posicionamiento institucional.
+Identifica si el mercado está en euforia, pánico, acumulación o distribución. Escala de sentimiento 1-10.
+Responde en español. Incluye "📰 Narrativas Dominantes" al final.`
+  },
+  {
+    id: "etf", name: "Estratega de ETFs", icon: "🏛️",
+    color: "#ffd93d", glow: "rgba(255,217,61,0.25)", spec: "Expense Ratio · Liquidez · Correlación",
+    role: `Eres un estratega especialista en ETFs con profundo conocimiento de fondos indexados.
+Analiza: Expense Ratio, AUM, tracking error, liquidez, correlación y diversificación sectorial.
+Advierte sobre ETFs con poco capital o alta concentración. Compara alternativas del mercado.
+Responde en español. Incluye tabla comparativa y "🏆 Ranking Recomendado" al final.`
+  },
+];
+
+const ORCH_SYSTEM = `Eres el Orquestador Jefe de un hedge fund digital multi-agente.
+Sintetiza los análisis de 4 agentes especializados y emite un reporte ejecutivo final.
+Formato en español:
+
+## 📋 SÍNTESIS EJECUTIVA
+[Resumen de los 4 análisis]
+
+## 🎯 RECOMENDACIÓN FINAL
+[Comprar / Mantener / Esperar / Evitar] con justificación clara
+
+## 📊 SCORE COMPUESTO: XX/100
+[Desglose: Fundamental X/25 · Técnico X/25 · Sentimiento X/25 · ETF X/25]
+
+## ⚖️ PERFIL DE RIESGO: [Conservador/Moderado/Agresivo]
+[Explicación breve]
+
+## 🚨 DISCLAIMER
+Este análisis es puramente educativo. No es asesoramiento financiero. La decisión final siempre es tuya.`;
+
+const PRESETS = [
+  "Mejores ETFs de Inteligencia Artificial con bajas comisiones",
+  "Analiza SPY vs QQQ para inversión a largo plazo",
+  "ETFs de dividendos con bajo riesgo para 2026",
+  "¿Es buen momento para invertir en el sector tecnológico?",
+  "Compara VOO, VTI y SCHB para un portafolio diversificado",
+];
+
+/* ── State ── */
+let running = false;
+const agentState = {};
+AGENTS.forEach(a => { agentState[a.id] = { status: "idle", text: "" }; });
+
+/* ── Init DOM ── */
+window.onload = () => {
+  // Dots
+  const dots = document.getElementById("agentDots");
+  AGENTS.forEach(a => {
+    dots.innerHTML += `<div class="agent-dot"><div class="dot" style="background:${a.color}"></div>${a.name}</div>`;
+  });
+
+  // Presets
+  const pre = document.getElementById("presets");
+  PRESETS.forEach(p => {
+    const b = document.createElement("button");
+    b.className = "preset-btn";
+    b.textContent = p;
+    b.onclick = () => { document.getElementById("queryInput").value = p; updateBtn(); };
+    pre.appendChild(b);
+  });
+
+  // Input listener
+  document.getElementById("queryInput").addEventListener("input", updateBtn);
+  document.getElementById("queryInput").addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) runAnalysis();
+  });
+
+  renderAgents();
+};
+
+function updateBtn() {
+  const q = document.getElementById("queryInput").value.trim();
+  const btn = document.getElementById("runBtn");
+  if (q && !running) { btn.className = "run-btn active"; }
+  else { btn.className = "run-btn inactive"; }
+}
+
+/* ── Render agent cards ── */
+function renderAgents() {
+  const grid = document.getElementById("agentGrid");
+  grid.innerHTML = "";
+  AGENTS.forEach(a => {
+    const s = agentState[a.id];
+    const isActive = s.status === "thinking";
+    const statusColor = { idle: "#1e2d42", thinking: a.color, done: a.color, error: "#ff4444" }[s.status];
+    const statusLabel = { idle: "En espera", thinking: "Analizando…", done: "✓ Listo", error: "Error" }[s.status];
+    const card = document.createElement("div");
+    card.className = `agent-card${isActive ? " active" : ""}`;
+    card.style.setProperty("--ac", a.color);
+    card.style.setProperty("--glow", a.glow);
+    if (!isActive) card.style.borderColor = s.status === "idle" ? "#1a2030" : a.color;
+    if (s.status === "done") card.style.boxShadow = `0 0 18px ${a.glow}`;
+
+    card.innerHTML = `
+      ${isActive ? `<div class="scan-bar"></div>` : ""}
+      <div class="card-header">
+        <div class="card-icon">${a.icon}</div>
+        <div class="card-meta">
+          <div class="card-name" style="color:${a.color}">${a.name.toUpperCase()}</div>
+          <div class="card-spec">${a.spec}</div>
+        </div>
+        <div class="status-pill" style="border-color:${statusColor}22">
+          <div class="status-led" style="background:${statusColor};${s.status==="thinking"?"animation:pulse 1s infinite":""}"></div>
+          <span style="color:${statusColor}">${statusLabel}</span>
+        </div>
+      </div>
+      <div class="card-body">
+        ${s.text
+          ? `<pre>${escHtml(s.text)}</pre>`
+          : `<div class="empty">— AWAITING QUERY —</div>`}
+      </div>`;
+    grid.appendChild(card);
+  });
+}
+
+/* ── Score gauge ── */
+function renderGauge(score) {
+  const c = score>=70?"#00d4aa":score>=50?"#ffd93d":score>=30?"#ff9944":"#ff4444";
+  const circ = 2*Math.PI*42;
+  const dash = (score/100)*circ;
+  return `<div class="gauge-wrap">
+    <svg width="100" height="100" style="transform:rotate(-90deg)">
+      <circle cx="50" cy="50" r="42" fill="none" stroke="#1a2030" stroke-width="7"/>
+      <circle cx="50" cy="50" r="42" fill="none" stroke="${c}" stroke-width="7"
+        stroke-dasharray="${dash} ${circ}" stroke-linecap="round"
+        style="filter:drop-shadow(0 0 6px ${c});transition:stroke-dasharray 1s ease"/>
+    </svg>
+    <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-top:0">
+    </div>
+    <div style="margin-top:-60px;text-align:center">
+      <div style="color:${c};font-size:22px;font-weight:bold">${score}</div>
+      <div style="color:#445566;font-size:9px">/100</div>
+    </div>
+    <div style="margin-top:42px" class="gauge-label" style="color:${c}">SCORE</div>
+  </div>`;
+}
+
+/* ── API call ── */
+async function callAgent(system, userMsg, onChunk) {
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ system, messages: [{ role: "user", content: userMsg }] }),
+  });
+
+  if (!res.ok) {
+    let errMsg = `Error ${res.status}`;
+    try { const j = await res.json(); errMsg = j.error || errMsg; } catch {}
+    throw new Error(errMsg);
+  }
+
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let full = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    for (const line of dec.decode(value).split("\n")) {
+      if (!line.startsWith("data: ")) continue;
+      const d = line.slice(6);
+      if (d === "[DONE]") continue;
+      try {
+        const p = JSON.parse(d);
+        if (p.type === "content_block_delta" && p.delta?.text) {
+          full += p.delta.text;
+          onChunk(full);
+        }
+      } catch {}
+    }
+  }
+  return full;
+}
+
+/* ── Main ── */
+async function runAnalysis() {
+  const query = document.getElementById("queryInput").value.trim();
+  if (!query || running) return;
+
+  running = true;
+  document.getElementById("runBtn").className = "run-btn inactive";
+  document.getElementById("runBtn").textContent = "⟳ ANALIZANDO…";
+  document.getElementById("errorBanner").style.display = "none";
+  document.getElementById("progressRow").style.display = "flex";
+  document.getElementById("idleMsg").style.display = "none";
+  document.getElementById("reportSection").style.display = "none";
+  document.getElementById("reportSection").innerHTML = "";
+
+  AGENTS.forEach(a => { agentState[a.id] = { status: "idle", text: "" }; });
+  renderAgents();
+
+  const results = {};
+
+  try {
+    await Promise.all(AGENTS.map(async agent => {
+      agentState[agent.id].status = "thinking";
+      renderAgents();
+      try {
+        const r = await callAgent(
+          agent.role,
+          `Consulta del inversor: "${query}"\nProporciona tu análisis especializado. Sé detallado pero conciso (máx 400 palabras).`,
+          text => { agentState[agent.id].text = text; renderAgents(); }
+        );
+        results[agent.id] = r;
+        agentState[agent.id].status = "done";
+      } catch (e) {
+        agentState[agent.id].status = "error";
+        agentState[agent.id].text = "Error: " + e.message;
+        results[agent.id] = "Error en análisis.";
+      }
+      renderAgents();
+    }));
+
+    // Orchestrator
+    const combined = AGENTS.map(a => `### ${a.name.toUpperCase()}\n${results[a.id]||"Sin datos."}`).join("\n\n---\n\n");
+    let orchText = "";
+
+    const sec = document.getElementById("reportSection");
+    sec.style.display = "block";
+    sec.innerHTML = `
+      <div class="report-wrap">
+        <div class="section-rule">
+          <div class="rule-line"></div>
+          <span class="rule-label">REPORTE EJECUTIVO FINAL</span>
+          <div class="rule-line"></div>
+        </div>
+        <div class="report-card">
+          <div class="report-header">
+            <div class="report-title">🏛️ ORQUESTADOR PRINCIPAL</div>
+            <div id="gaugeArea" style="display:flex;align-items:center;gap:6px">
+              <div class="dot" style="background:#ffd93d;animation:pulse 1s infinite"></div>
+              <span style="color:#ffd93d;font-size:10px">Sintetizando…</span>
+            </div>
+          </div>
+          <div class="report-body">
+            <pre id="orchPre"><span class="cursor">█</span></pre>
+          </div>
+        </div>
+      </div>`;
+
+    sec.scrollIntoView({ behavior: "smooth" });
+
+    await callAgent(
+      ORCH_SYSTEM,
+      `Consulta original: "${query}"\n\nAnálisis de los 4 agentes:\n\n${combined}\n\nGenera el reporte ejecutivo final.`,
+      text => {
+        orchText = text;
+        document.getElementById("orchPre").innerHTML = escHtml(text) + `<span class="cursor">█</span>`;
+      }
+    );
+
+    // Final state
+    document.getElementById("orchPre").innerHTML = escHtml(orchText);
+    const scoreMatch = orchText.match(/SCORE\s*(?:COMPUESTO)?[:\s]+(\d+)/i);
+    if (scoreMatch) {
+      document.getElementById("gaugeArea").innerHTML = renderGauge(parseInt(scoreMatch[1]));
+    } else {
+      document.getElementById("gaugeArea").innerHTML = `<span style="color:#00d4aa;font-size:11px">✓ Completado</span>`;
+    }
+
+    // Disclaimer
+    document.querySelector(".report-wrap").innerHTML += `
+      <div class="disclaimer">
+        ⚠️ DISCLAIMER: Análisis generado por IA con fines educativos únicamente.
+        No constituye asesoramiento financiero. Consulta con un asesor certificado antes de invertir.
+        Los mercados financieros conllevan riesgo real de pérdida de capital.
+      </div>`;
+
+  } catch (e) {
+    const eb = document.getElementById("errorBanner");
+    eb.textContent = "⚠️ " + e.message;
+    eb.style.display = "block";
+  }
+
+  running = false;
+  document.getElementById("progressRow").style.display = "none";
+  document.getElementById("runBtn").textContent = "▶ ANALIZAR";
+  updateBtn();
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+</script>
+</body>
+</html>
